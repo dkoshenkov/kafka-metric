@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kafka-metric
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kafka-metric
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kafka-metric
+subjects:
+  - kind: ServiceAccount
+    name: kafka-metric
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kafka-metric
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-metric
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka-metric
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka-metric
+    spec:
+      serviceAccountName: kafka-metric
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kafka-metric
+          image: kafka-metric:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: KAFKA_METRIC_CONFIG
+              value: /etc/kafka-metric/kafka-metric.yaml
+          volumeMounts:
+            - name: config
+              mountPath: /etc/kafka-metric
+              readOnly: true
+          ports:
+            - name: metrics
+              containerPort: 9090
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: config
+          configMap:
+            name: kafka-metric-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-metric
+spec:
+  selector:
+    app.kubernetes.io/name: kafka-metric
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: metrics

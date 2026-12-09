@@ -1,0 +1,11 @@
+kafka:
+  namespace: kafka
+  selector: app=kafka
+  ports: [9092]
+  interval: 2s
+
+kube:
+  timeout: 5s
+
+server:
+  listen: ":9090"
